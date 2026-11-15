@@ -4,17 +4,17 @@ on: push
 
 jobs:
   test:
-    name: Test and lint on node 20.x and ubuntu-latest
+    name: Test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - name: Use Node.js 20.x
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '20'
-      - name: Install deps (with cache)
-        uses: bahmutov/npm-install@v1
-      - name: Test codebase
-        run: yarn test
-      - name: Upload coverage
-        run: bash <(curl -s https://codecov.io/bash)
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+      # pinned through npx, since a runner image need not ship yarn
+      - run: npx -y yarn@1.22.22 install --frozen-lockfile
+      - run: npx -y yarn@1.22.22 test
