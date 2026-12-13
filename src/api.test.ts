@@ -1,7 +1,7 @@
 import { createReadStream } from 'fs'
 import { readFile } from 'fs/promises'
 import { Readable } from 'stream'
-import { WritableStream, TransformStream } from 'stream/web'
+import { ReadableStream, WritableStream, TransformStream } from 'stream/web'
 import { withFile } from 'tmp-promise'
 
 import {
@@ -98,5 +98,45 @@ describe('GFF3 formatting', () => {
         expect(resultGFF3).toEqual(expectedGFF3)
       })
     })
+  })
+})
+
+describe('GFF3 streaming line endings', () => {
+  it.each([
+    ['split CRLF', ['##gff-version 3\r', '\n']],
+    ['split CRLF after an empty chunk', ['##gff-version 3\r', '', '\n']],
+    ['lone CR', ['##gff-version 3\r']],
+    ['CRLF followed by an empty line', ['##gff-version 3\r', '\n\n']],
+  ] as const)('counts lines consistently for %s', async (_name, prefix) => {
+    const errors: string[] = []
+    const feature = 'chr1\tsrc\texon\t1\t2\t.\t+\t.\tParent=missing'
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of [...prefix, feature]) {
+          controller.enqueue(encoder.encode(chunk))
+        }
+        controller.close()
+      },
+    }).pipeThrough(
+      new TransformStream(
+        new GFFTransformer({
+          parseFeatures: true,
+          parseSequences: false,
+          errorCallback: (error) => errors.push(error),
+        }),
+      ),
+    )
+    const result: unknown[] = []
+    for await (const item of stream) {
+      result.push(item)
+    }
+    expect(result).toEqual([])
+    const syncErrors: string[] = []
+    parseStringSync(`${prefix.join('')}${feature}`, {
+      errorCallback: (error) => syncErrors.push(error),
+    })
+    expect(syncErrors).toHaveLength(1)
+    expect(errors).toEqual(syncErrors)
   })
 })
