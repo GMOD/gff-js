@@ -129,6 +129,7 @@ export class GFFTransformer<
   private decoder: TextDecoder
   private parser: GFF3Parser
   private lastString = ''
+  private previousChunkEndedWithCR = false
   private parseFeatures: boolean
   private parseDirectives: boolean
   private parseComments: boolean
@@ -193,10 +194,18 @@ export class GFFTransformer<
     chunk: Uint8Array,
     controller: TransformStreamDefaultController<T>,
   ) {
-    // Decode the current chunk to string and prepend the last string
-    const string = `${this.lastString}${this.decoder.decode(chunk, {
-      stream: true,
-    })}`
+    const decoded = this.decoder.decode(chunk, { stream: true })
+    if (!decoded) {
+      return
+    }
+
+    // The previous chunk already counted its trailing CR as a line break.
+    const text =
+      this.previousChunkEndedWithCR && decoded.startsWith('\n')
+        ? decoded.slice(1)
+        : decoded
+    this.previousChunkEndedWithCR = decoded.endsWith('\r')
+    const string = this.lastString + text
     // Extract lines from chunk
     const lines = string.split(/\r\n|[\r\n]/g)
     // Save last line, as it might be incomplete
